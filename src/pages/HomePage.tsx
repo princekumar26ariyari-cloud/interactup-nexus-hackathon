@@ -97,10 +97,10 @@ export function HomePage({
                   className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060f1e]/85 via-[#060f1e]/20 to-transparent"
                   aria-hidden="true"
                 />
-                <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-4 p-6">
-                  <div>
+                <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-3 p-4 sm:p-6">
+                  <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium text-blue-200">Flagship Cohort Open</p>
-                    <p className="mt-1 text-base font-bold text-white sm:text-lg">
+                    <p className="mt-1 truncate text-sm font-bold text-white sm:text-base xl:text-lg">
                       InteractUp Nexus National Hackathon 2026
                     </p>
                   </div>

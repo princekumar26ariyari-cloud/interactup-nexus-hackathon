@@ -188,6 +188,22 @@ export function EventDetailsPage({
             <p className="text-xs text-slate-500">{opportunity.teamSize}</p>
           </div>
         </dl>
+
+        <div className="mt-6 lg:hidden">
+          <button
+            type="button"
+            onClick={() => {
+              document.getElementById('registration-panel')?.scrollIntoView({ behavior: 'smooth' });
+            }}
+            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+          >
+            {existingRegistration
+              ? 'View Registration Status'
+              : opportunity.category === 'Internship'
+                ? 'Jump to Application Form'
+                : 'Jump to Free Registration'}
+          </button>
+        </div>
       </div>
 
       {/* Main Content Split */}
@@ -270,7 +286,7 @@ export function EventDetailsPage({
         </div>
 
         {/* Sticky Registration Form */}
-        <aside className="lg:col-span-5">
+        <aside id="registration-panel" className="scroll-mt-24 lg:col-span-5">
           <div className="sticky top-24 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="mb-5">
               <div className="flex items-center justify-between text-xs font-medium text-slate-500">

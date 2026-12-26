@@ -10,9 +10,11 @@ export interface ToastMessage {
 interface ToastProps {
   toast: ToastMessage | null;
   onDismiss: () => void;
+  onPause?: () => void;
+  onResume?: () => void;
 }
 
-export function Toast({ toast, onDismiss }: ToastProps) {
+export function Toast({ toast, onDismiss, onPause, onResume }: ToastProps) {
   useEffect(() => {
     if (!toast) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -31,6 +33,10 @@ export function Toast({ toast, onDismiss }: ToastProps) {
       className="fixed bottom-5 right-5 z-50 max-w-sm animate-enter rounded-xl border border-slate-700/80 bg-[#0a1628] px-4 py-3 text-sm text-white shadow-xl"
       role="status"
       aria-live="polite"
+      onMouseEnter={onPause}
+      onMouseLeave={onResume}
+      onFocus={onPause}
+      onBlur={onResume}
     >
       <div className="flex items-start gap-3">
         {toast.tone === 'info' ? (

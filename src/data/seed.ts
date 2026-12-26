@@ -9,14 +9,20 @@ import {
   TeamListing,
   Testimonial,
 } from '../types';
+import heroSummitImg from '../assets/images/hero_nexus_summit_1798273973666.jpg';
+import hackathonStageImg from '../assets/images/event_hackathon_stage_1798273973775.jpg';
+import networkingMixerImg from '../assets/images/event_networking_mixer_1798273974446.jpg';
+import workshopStudioImg from '../assets/images/event_workshop_studio_1798273973493.jpg';
+import communityImmersionImg from '../assets/images/community_immersion_1798273975273.jpg';
+import showcaseDemoImg from '../assets/images/showcase_student_demo_1798273974667.jpg';
 
 export const MEDIA = {
-  heroSummit: '/src/assets/images/hero_nexus_summit_1798273973666.jpg',
-  hackathonStage: '/src/assets/images/event_hackathon_stage_1798273973775.jpg',
-  networkingMixer: '/src/assets/images/event_networking_mixer_1798273974446.jpg',
-  workshopStudio: '/src/assets/images/event_workshop_studio_1798273973493.jpg',
-  communityImmersion: '/src/assets/images/community_immersion_1798273975273.jpg',
-  showcaseDemo: '/src/assets/images/showcase_student_demo_1798273974667.jpg',
+  heroSummit: heroSummitImg,
+  hackathonStage: hackathonStageImg,
+  networkingMixer: networkingMixerImg,
+  workshopStudio: workshopStudioImg,
+  communityImmersion: communityImmersionImg,
+  showcaseDemo: showcaseDemoImg,
 };
 
 export const OPPORTUNITIES: Opportunity[] = [

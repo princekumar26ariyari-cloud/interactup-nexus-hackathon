@@ -62,6 +62,8 @@ export function MediaFrame({
         src={src}
         alt={alt}
         loading={loading}
+        decoding={loading === 'eager' ? 'sync' : 'async'}
+        fetchPriority={loading === 'eager' ? 'high' : 'auto'}
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
         className={`h-full w-full object-cover transition-transform duration-500 ease-out ${imgClassName}`}

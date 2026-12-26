@@ -208,9 +208,9 @@ export function ExplorePage({
         </div>
 
         {/* Category Segmented Control */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
           <div
-            className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1"
+            className="flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto rounded-lg bg-slate-100 p-1 sm:flex-wrap sm:overflow-visible"
             role="tablist"
             aria-label="Filter by opportunity category"
           >

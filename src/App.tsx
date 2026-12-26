@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_DEMO_USER, OPPORTUNITIES } from './data/seed';
 import {
   AppState,
@@ -16,12 +16,39 @@ import { DiscussionThread, StudentProfile, UserDataBucket } from './types';
 import { Navbar, RoutePath } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { Toast, ToastMessage } from './components/Toast';
-import { HomePage } from './pages/HomePage';
-import { ExplorePage } from './pages/ExplorePage';
-import { EventDetailsPage } from './pages/EventDetailsPage';
-import { CommunityPage } from './pages/CommunityPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { AuthPage } from './pages/AuthPage';
+
+const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
+const ExplorePage = lazy(() => import('./pages/ExplorePage').then((m) => ({ default: m.ExplorePage })));
+const EventDetailsPage = lazy(() =>
+  import('./pages/EventDetailsPage').then((m) => ({ default: m.EventDetailsPage }))
+);
+const CommunityPage = lazy(() =>
+  import('./pages/CommunityPage').then((m) => ({ default: m.CommunityPage }))
+);
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })));
+
+const TOAST_DURATION_MS = 3600;
+
+function PageFallback() {
+  return (
+    <div
+      className="mx-auto max-w-[1200px] px-4 py-16 sm:px-6 lg:px-8"
+      aria-busy="true"
+      aria-live="polite"
+    >
+      <div className="h-7 w-48 animate-pulse rounded-lg bg-slate-200" />
+      <div className="mt-4 h-4 w-full max-w-xl animate-pulse rounded bg-slate-100" />
+      <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+        <div className="h-64 animate-pulse rounded-xl bg-slate-100" />
+        <div className="h-64 animate-pulse rounded-xl bg-slate-100" />
+        <div className="h-64 animate-pulse rounded-xl bg-slate-100" />
+      </div>
+    </div>
+  );
+}
 
 interface ParsedRoute {
   route: RoutePath;
@@ -81,6 +108,8 @@ export default function App() {
 
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const toastRemainingRef = useRef<number>(TOAST_DURATION_MS);
+  const toastStartedAtRef = useRef<number>(0);
 
   useEffect(() => {
     saveState(state);
@@ -114,20 +143,44 @@ export default function App() {
       window.clearTimeout(toastTimerRef.current);
       toastTimerRef.current = null;
     }
+    toastRemainingRef.current = TOAST_DURATION_MS;
     setToast(null);
   }, []);
 
-  const showToast = useCallback((text: string, tone: 'success' | 'info' = 'success') => {
+  const scheduleToastDismiss = useCallback((id: number, delayMs: number) => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
-    const id = Date.now();
-    setToast({ id, text, tone });
+    toastStartedAtRef.current = Date.now();
+    toastRemainingRef.current = delayMs;
     toastTimerRef.current = window.setTimeout(() => {
       setToast((curr) => (curr?.id === id ? null : curr));
       toastTimerRef.current = null;
-    }, 3600);
+      toastRemainingRef.current = TOAST_DURATION_MS;
+    }, delayMs);
   }, []);
+
+  const showToast = useCallback(
+    (text: string, tone: 'success' | 'info' = 'success') => {
+      const id = Date.now();
+      setToast({ id, text, tone });
+      scheduleToastDismiss(id, TOAST_DURATION_MS);
+    },
+    [scheduleToastDismiss]
+  );
+
+  const pauseToast = useCallback(() => {
+    if (toastTimerRef.current === null) return;
+    window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = null;
+    const elapsed = Date.now() - toastStartedAtRef.current;
+    toastRemainingRef.current = Math.max(800, toastRemainingRef.current - elapsed);
+  }, []);
+
+  const resumeToast = useCallback(() => {
+    if (!toast || toastTimerRef.current !== null) return;
+    scheduleToastDismiss(toast.id, toastRemainingRef.current);
+  }, [toast, scheduleToastDismiss]);
 
   const navigate = useCallback((hash: string) => {
     const target = hash.startsWith('#') ? hash : `#${hash}`;
@@ -668,12 +721,44 @@ export default function App() {
     [parsed.route, parsed.slug]
   );
 
+  useEffect(() => {
+    switch (parsed.route) {
+      case 'opportunities':
+        document.title = 'Explore Opportunities — InteractUp Nexus';
+        break;
+      case 'event':
+        document.title = currentEvent
+          ? `${currentEvent.title} — InteractUp Nexus`
+          : 'Opportunity Not Found — InteractUp Nexus';
+        break;
+      case 'community':
+        document.title = 'Community Hub — InteractUp Nexus';
+        break;
+      case 'dashboard':
+        document.title = 'Student Dashboard — InteractUp Nexus';
+        break;
+      case 'auth':
+        document.title = 'Sign In or Join — InteractUp Nexus';
+        break;
+      default:
+        document.title = 'InteractUp Nexus — Connect. Collaborate. Create Your Future.';
+    }
+  }, [parsed.route, currentEvent]);
+
   return (
     <div className="flex min-h-screen flex-col bg-white text-slate-900">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#0a1628] focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
       <Navbar currentRoute={parsed.route} currentUser={state.currentUser} onNavigate={navigate} />
 
-      <main className="flex-1">
-        {parsed.route === 'home' && (
+      <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
+        <Suspense fallback={<PageFallback />}>
+          {parsed.route === 'home' && (
           <HomePage
             savedIds={activeBucket.savedOpportunityIds}
             registeredIds={registeredIds}
@@ -777,13 +862,14 @@ export default function App() {
           />
         )}
 
-        {parsed.route === 'auth' && (
-          <AuthPage onLogin={handleLogin} onSignup={handleSignup} onDemoLogin={handleDemoLogin} />
-        )}
+          {parsed.route === 'auth' && (
+            <AuthPage onLogin={handleLogin} onSignup={handleSignup} onDemoLogin={handleDemoLogin} />
+          )}
+        </Suspense>
       </main>
 
       <Footer onNavigate={navigate} onFilterCategory={handleFilterCategory} />
-      <Toast toast={toast} onDismiss={dismissToast} />
+      <Toast toast={toast} onDismiss={dismissToast} onPause={pauseToast} onResume={resumeToast} />
     </div>
   );
 }

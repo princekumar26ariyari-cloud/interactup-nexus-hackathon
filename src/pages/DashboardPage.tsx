@@ -283,91 +283,168 @@ export function DashboardPage({
                   </button>
                 </div>
               ) : (
-                <div className="mt-6 overflow-x-auto rounded-xl border border-slate-200 bg-white">
-                  <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-                    <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
-                      <tr>
-                        <th className="px-5 py-3.5">Opportunity</th>
-                        <th className="px-4 py-3.5">Track / Team</th>
-                        <th className="px-4 py-3.5">Deadline</th>
-                        <th className="px-4 py-3.5">Status</th>
-                        <th className="px-5 py-3.5 text-right">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {registrations.map((reg) => {
-                        const opp = OPPORTUNITIES.find((o) => o.id === reg.opportunityId);
-                        if (!opp) return null;
-                        return (
-                          <tr key={reg.id} className="hover:bg-slate-50/60">
-                            <td className="px-5 py-4">
+                <>
+                  {/* Mobile stacked cards */}
+                  <div className="mt-6 space-y-3 md:hidden">
+                    {registrations.map((reg) => {
+                      const opp = OPPORTUNITIES.find((o) => o.id === reg.opportunityId);
+                      if (!opp) return null;
+                      return (
+                        <article key={reg.id} className="rounded-xl border border-slate-200 bg-white p-4">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
                               <button
                                 type="button"
                                 onClick={() => onOpenEvent(opp.slug)}
-                                className="text-left font-semibold text-slate-900 hover:text-blue-700"
+                                className="text-left text-sm font-semibold text-slate-900 hover:text-blue-700"
                               >
                                 {opp.title}
                               </button>
                               <p className="mt-0.5 text-xs text-slate-500">{opp.category}</p>
-                            </td>
-                            <td className="px-4 py-4 text-xs text-slate-600">
-                              <p className="font-medium text-slate-800">{reg.roleTrack}</p>
-                              {reg.teamName && <p className="text-slate-500">Team: {reg.teamName}</p>}
-                            </td>
-                            <td className="px-4 py-4 font-mono text-xs text-slate-600 tabular-nums">
-                              {formatDeadline(opp.deadline)}
-                            </td>
-                            <td className="px-4 py-4">
-                              <span className={`text-xs font-semibold ${statusTone(reg.status)}`}>
-                                {reg.status}
-                              </span>
-                            </td>
-                            <td className="px-5 py-4 text-right">
-                              <div className="inline-flex items-center gap-3">
+                            </div>
+                            <span className={`shrink-0 text-xs font-semibold ${statusTone(reg.status)}`}>
+                              {reg.status}
+                            </span>
+                          </div>
+                          <div className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                            <p>
+                              <span className="font-medium text-slate-800">{reg.roleTrack}</span>
+                              {reg.teamName ? ` · Team: ${reg.teamName}` : ''}
+                            </p>
+                            <p className="font-mono text-slate-500 tabular-nums">
+                              Due {formatDeadline(opp.deadline)}
+                            </p>
+                          </div>
+                          <div className="mt-3 flex items-center gap-4 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => onOpenEvent(opp.slug)}
+                              className="font-semibold text-blue-700 hover:underline"
+                            >
+                              View Details
+                            </button>
+                            {confirmWithdrawId === reg.id ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setConfirmWithdrawId(null);
+                                    onWithdraw(reg.id);
+                                  }}
+                                  className="font-semibold text-red-700 hover:underline"
+                                >
+                                  Confirm
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmWithdrawId(null)}
+                                  className="font-medium text-slate-500 hover:text-slate-900"
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmWithdrawId(reg.id)}
+                                className="font-medium text-slate-500 hover:text-red-700"
+                              >
+                                Withdraw
+                              </button>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+
+                  {/* Tablet / Desktop table */}
+                  <div className="mt-6 hidden overflow-x-auto rounded-xl border border-slate-200 bg-white md:block">
+                    <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+                      <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                        <tr>
+                          <th className="px-5 py-3.5">Opportunity</th>
+                          <th className="px-4 py-3.5">Track / Team</th>
+                          <th className="px-4 py-3.5">Deadline</th>
+                          <th className="px-4 py-3.5">Status</th>
+                          <th className="px-5 py-3.5 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {registrations.map((reg) => {
+                          const opp = OPPORTUNITIES.find((o) => o.id === reg.opportunityId);
+                          if (!opp) return null;
+                          return (
+                            <tr key={reg.id} className="hover:bg-slate-50/60">
+                              <td className="px-5 py-4">
                                 <button
                                   type="button"
                                   onClick={() => onOpenEvent(opp.slug)}
-                                  className="text-xs font-semibold text-blue-700 hover:underline"
+                                  className="text-left font-semibold text-slate-900 hover:text-blue-700"
                                 >
-                                  View
+                                  {opp.title}
                                 </button>
-                                {confirmWithdrawId === reg.id ? (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setConfirmWithdrawId(null);
-                                        onWithdraw(reg.id);
-                                      }}
-                                      className="text-xs font-semibold text-red-700 hover:underline"
-                                    >
-                                      Confirm
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmWithdrawId(null)}
-                                      className="text-xs font-medium text-slate-500 hover:text-slate-900"
-                                    >
-                                      Cancel
-                                    </button>
-                                  </>
-                                ) : (
+                                <p className="mt-0.5 text-xs text-slate-500">{opp.category}</p>
+                              </td>
+                              <td className="px-4 py-4 text-xs text-slate-600">
+                                <p className="font-medium text-slate-800">{reg.roleTrack}</p>
+                                {reg.teamName && <p className="text-slate-500">Team: {reg.teamName}</p>}
+                              </td>
+                              <td className="px-4 py-4 font-mono text-xs text-slate-600 tabular-nums">
+                                {formatDeadline(opp.deadline)}
+                              </td>
+                              <td className="px-4 py-4">
+                                <span className={`text-xs font-semibold ${statusTone(reg.status)}`}>
+                                  {reg.status}
+                                </span>
+                              </td>
+                              <td className="px-5 py-4 text-right">
+                                <div className="inline-flex items-center gap-3">
                                   <button
                                     type="button"
-                                    onClick={() => setConfirmWithdrawId(reg.id)}
-                                    className="text-xs font-medium text-slate-500 hover:text-red-700"
+                                    onClick={() => onOpenEvent(opp.slug)}
+                                    className="text-xs font-semibold text-blue-700 hover:underline"
                                   >
-                                    Withdraw
+                                    View
                                   </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                                  {confirmWithdrawId === reg.id ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setConfirmWithdrawId(null);
+                                          onWithdraw(reg.id);
+                                        }}
+                                        className="text-xs font-semibold text-red-700 hover:underline"
+                                      >
+                                        Confirm
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmWithdrawId(null)}
+                                        className="text-xs font-medium text-slate-500 hover:text-slate-900"
+                                      >
+                                        Cancel
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmWithdrawId(reg.id)}
+                                      className="text-xs font-medium text-slate-500 hover:text-red-700"
+                                    >
+                                      Withdraw
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </section>
           )}
