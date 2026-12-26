@@ -18,6 +18,7 @@ import {
   TeamListing,
 } from '../types';
 import { COMMUNITY_MEMBERS, OPPORTUNITIES } from '../data/seed';
+import { isValidHttpUrl } from '../lib/store';
 import { MediaFrame } from '../components/MediaFrame';
 
 export type CommunityTab = 'networking' | 'teams' | 'showcase' | 'discussions';
@@ -56,6 +57,7 @@ interface CommunityPageProps {
   }) => void;
   onAddReply: (threadId: string, body: string) => void;
   onNavigate: (hash: string) => void;
+  onTabChange?: (tab: CommunityTab) => void;
 }
 
 const TAB_ITEMS: { id: CommunityTab; label: string }[] = [
@@ -89,6 +91,7 @@ export function CommunityPage({
   onAddDiscussion,
   onAddReply,
   onNavigate,
+  onTabChange,
 }: CommunityPageProps) {
   const resolveTab = (raw?: string): CommunityTab => {
     if (raw === 'teams' || raw === 'showcase' || raw === 'projects' || raw === 'discussions' || raw === 'networking') {
@@ -130,10 +133,28 @@ export function CommunityPage({
   const [threadError, setThreadError] = useState('');
   const [openThreadId, setOpenThreadId] = useState<string | null>(discussions[0]?.id ?? null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [replyErrors, setReplyErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (initialTab) setTab(resolveTab(initialTab));
+    setTab(resolveTab(initialTab));
   }, [initialTab]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowTeamForm(false);
+        setShowProjectForm(false);
+        setShowThreadForm(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleTabSelect = (next: CommunityTab) => {
+    setTab(next);
+    onTabChange?.(next);
+  };
 
   const filteredMembers = useMemo(() => {
     const q = memberSearch.trim().toLowerCase();
@@ -153,7 +174,7 @@ export function CommunityPage({
     return discussions.filter((d) => d.topic === topicFilter);
   }, [discussions, topicFilter]);
 
-  const memberDisplayName = currentUser?.name || 'Priya Sharma';
+  const memberDisplayName = currentUser?.name || 'Guest Student';
 
   const handleTeamSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -173,6 +194,9 @@ export function CommunityPage({
       maxMembers: teamMax,
     });
     setTeamName('');
+    setTeamEventId(OPPORTUNITIES[0].id);
+    setTeamRoles('Frontend Developer, UX Designer');
+    setTeamMax(4);
     setTeamSummary('');
     setShowTeamForm(false);
   };
@@ -181,6 +205,16 @@ export function CommunityPage({
     e.preventDefault();
     if (!projTitle.trim() || !projTagline.trim() || projSummary.trim().length < 15) {
       setProjError('Please provide a project title, short tagline, and brief summary (15+ characters).');
+      return;
+    }
+    const cleanDemo = projDemo.trim();
+    const cleanRepo = projRepo.trim();
+    if (cleanDemo && !isValidHttpUrl(cleanDemo)) {
+      setProjError('Demo URL must start with http:// or https://.');
+      return;
+    }
+    if (cleanRepo && !isValidHttpUrl(cleanRepo)) {
+      setProjError('Repository URL must start with http:// or https://.');
       return;
     }
     setProjError('');
@@ -194,12 +228,14 @@ export function CommunityPage({
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean),
-      demoUrl: projDemo.trim() || 'https://interactup.in',
-      repoUrl: projRepo.trim() || 'https://github.com',
+      demoUrl: cleanDemo,
+      repoUrl: cleanRepo,
     });
     setProjTitle('');
     setProjTagline('');
     setProjTeam('');
+    setProjCategory('Civic Tech');
+    setProjStack('React, TypeScript');
     setProjDemo('');
     setProjRepo('');
     setProjSummary('');
@@ -226,7 +262,16 @@ export function CommunityPage({
   const handleReplySubmit = (threadId: string, e: FormEvent) => {
     e.preventDefault();
     const body = (replyDrafts[threadId] || '').trim();
-    if (body.length < 3) return;
+    if (body.length < 3) {
+      setReplyErrors((prev) => ({ ...prev, [threadId]: 'Reply must be at least 3 characters.' }));
+      return;
+    }
+    setReplyErrors((prev) => {
+      if (!prev[threadId]) return prev;
+      const next = { ...prev };
+      delete next[threadId];
+      return next;
+    });
     onAddReply(threadId, body);
     setReplyDrafts((prev) => ({ ...prev, [threadId]: '' }));
   };
@@ -264,7 +309,7 @@ export function CommunityPage({
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setTab(item.id)}
+                onClick={() => handleTabSelect(item.id)}
                 className={`whitespace-nowrap rounded-md px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${
                   active ? 'bg-white text-[#0a1628] shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
@@ -642,14 +687,27 @@ export function CommunityPage({
                 </div>
                 <div>
                   <label htmlFor="proj-demo" className="block text-xs font-semibold text-slate-700">
-                    Demo URL <span className="font-normal text-slate-400">(optional)</span>
+                    Live Demo URL <span className="font-normal text-slate-400">(optional)</span>
                   </label>
                   <input
                     id="proj-demo"
                     type="url"
                     value={projDemo}
                     onChange={(e) => setProjDemo(e.target.value)}
-                    placeholder="https://"
+                    placeholder="https://your-demo.app"
+                    className="mt-1 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="proj-repo" className="block text-xs font-semibold text-slate-700">
+                    Repository URL <span className="font-normal text-slate-400">(optional)</span>
+                  </label>
+                  <input
+                    id="proj-repo"
+                    type="url"
+                    value={projRepo}
+                    onChange={(e) => setProjRepo(e.target.value)}
+                    placeholder="https://github.com/team/repo"
                     className="mt-1 min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
                   />
                 </div>
@@ -723,15 +781,28 @@ export function CommunityPage({
                       </button>
 
                       <div className="flex items-center gap-3 text-xs font-semibold">
-                        <a
-                          href={proj.demoUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-blue-700 hover:underline"
-                        >
-                          Live Demo
-                          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                        </a>
+                        {proj.repoUrl && (
+                          <a
+                            href={proj.repoUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-slate-700 hover:text-slate-900 hover:underline"
+                          >
+                            Source
+                            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </a>
+                        )}
+                        {proj.demoUrl && (
+                          <a
+                            href={proj.demoUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-blue-700 hover:underline"
+                          >
+                            Live Demo
+                            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </a>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -753,6 +824,7 @@ export function CommunityPage({
                   <button
                     key={t}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setTopicFilter(t)}
                     className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
                       active ? 'bg-white text-[#0a1628] shadow-sm' : 'text-slate-600 hover:text-slate-900'
@@ -893,27 +965,37 @@ export function CommunityPage({
                           ))
                         )}
 
-                        <form
-                          onSubmit={(e) => handleReplySubmit(thread.id, e)}
-                          className="flex flex-col gap-2 sm:flex-row"
-                        >
-                          <input
-                            type="text"
-                            value={replyDrafts[thread.id] || ''}
-                            onChange={(e) =>
-                              setReplyDrafts((prev) => ({ ...prev, [thread.id]: e.target.value }))
-                            }
-                            placeholder="Write a helpful reply..."
-                            aria-label={`Reply to ${thread.title}`}
-                            className="min-h-[40px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-blue-600"
-                          />
-                          <button
-                            type="submit"
-                            className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0a1628] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
-                          >
-                            <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                            Reply
-                          </button>
+                        <form onSubmit={(e) => handleReplySubmit(thread.id, e)} className="space-y-1.5">
+                          <div className="flex flex-col gap-2 sm:flex-row">
+                            <input
+                              type="text"
+                              value={replyDrafts[thread.id] || ''}
+                              onChange={(e) => {
+                                setReplyDrafts((prev) => ({ ...prev, [thread.id]: e.target.value }));
+                                setReplyErrors((prev) => {
+                                  if (!prev[thread.id]) return prev;
+                                  const next = { ...prev };
+                                  delete next[thread.id];
+                                  return next;
+                                });
+                              }}
+                              placeholder="Write a helpful reply..."
+                              aria-label={`Reply to ${thread.title}`}
+                              className="min-h-[40px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-blue-600"
+                            />
+                            <button
+                              type="submit"
+                              className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0a1628] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                            >
+                              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                              Reply
+                            </button>
+                          </div>
+                          {replyErrors[thread.id] && (
+                            <p className="text-xs font-medium text-red-600" role="alert">
+                              {replyErrors[thread.id]}
+                            </p>
+                          )}
                         </form>
                       </div>
                     )}

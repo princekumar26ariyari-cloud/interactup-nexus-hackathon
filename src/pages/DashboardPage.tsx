@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { NotificationItem, Registration, StudentProfile } from '../types';
 import { OPPORTUNITIES } from '../data/seed';
-import { formatDeadline } from '../lib/store';
+import { formatDeadline, isValidHttpUrl } from '../lib/store';
 import { OpportunityCard } from '../components/OpportunityCard';
 
 type DashboardTab = 'events' | 'saved' | 'notifications' | 'profile';
@@ -60,6 +60,7 @@ export function DashboardPage({
   const [github, setGithub] = useState(currentUser?.github || '');
   const [linkedin, setLinkedin] = useState(currentUser?.linkedin || '');
   const [profileError, setProfileError] = useState('');
+  const [confirmWithdrawId, setConfirmWithdrawId] = useState<string | null>(null);
 
   if (!currentUser) {
     return (
@@ -104,20 +105,35 @@ export function DashboardPage({
       setProfileError('Full name and college are required.');
       return;
     }
+    const cleanYear = gradYear.trim();
+    if (cleanYear && (!/^\d{4}$/.test(cleanYear) || Number(cleanYear) < 2020 || Number(cleanYear) > 2035)) {
+      setProfileError('Enter a valid 4-digit graduation year (2020–2035).');
+      return;
+    }
+    const cleanGithub = github.trim();
+    const cleanLinkedin = linkedin.trim();
+    if (cleanGithub && !isValidHttpUrl(cleanGithub)) {
+      setProfileError('GitHub URL must start with http:// or https://.');
+      return;
+    }
+    if (cleanLinkedin && !isValidHttpUrl(cleanLinkedin)) {
+      setProfileError('LinkedIn URL must start with http:// or https://.');
+      return;
+    }
     setProfileError('');
     onUpdateProfile({
       name: name.trim(),
       college: college.trim(),
       degree: degree.trim(),
       city: city.trim(),
-      graduationYear: gradYear.trim(),
+      graduationYear: cleanYear || '2027',
       bio: bio.trim(),
       skills: skillsText
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean),
-      github: github.trim(),
-      linkedin: linkedin.trim(),
+      github: cleanGithub,
+      linkedin: cleanLinkedin,
     });
   };
 
@@ -189,7 +205,11 @@ export function DashboardPage({
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
         {/* Sidebar Tabs */}
         <aside className="lg:col-span-3">
-          <nav className="flex gap-1 overflow-x-auto pb-2 lg:flex-col lg:pb-0" aria-label="Dashboard sections">
+          <nav
+            className="flex gap-1 overflow-x-auto pb-2 lg:flex-col lg:pb-0"
+            role="tablist"
+            aria-label="Dashboard sections"
+          >
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -197,8 +217,11 @@ export function DashboardPage({
                 <button
                   key={item.id}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => {
                     setActiveTab(item.id);
+                    setConfirmWithdrawId(null);
                     if (item.id === 'profile') {
                       setName(currentUser.name);
                       setCollege(currentUser.college);
@@ -308,13 +331,35 @@ export function DashboardPage({
                                 >
                                   View
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onWithdraw(reg.id)}
-                                  className="text-xs font-medium text-slate-500 hover:text-red-700"
-                                >
-                                  Withdraw
-                                </button>
+                                {confirmWithdrawId === reg.id ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setConfirmWithdrawId(null);
+                                        onWithdraw(reg.id);
+                                      }}
+                                      className="text-xs font-semibold text-red-700 hover:underline"
+                                    >
+                                      Confirm
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmWithdrawId(null)}
+                                      className="text-xs font-medium text-slate-500 hover:text-slate-900"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmWithdrawId(reg.id)}
+                                    className="text-xs font-medium text-slate-500 hover:text-red-700"
+                                  >
+                                    Withdraw
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>

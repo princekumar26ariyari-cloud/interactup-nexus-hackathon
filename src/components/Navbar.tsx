@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { StudentProfile } from '../types';
 
@@ -19,6 +19,19 @@ const NAV_ITEMS: { label: string; route: RoutePath; hash: string }[] = [
 
 export function Navbar({ currentRoute, currentUser, onNavigate }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [currentRoute]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen]);
 
   const handleGo = (hash: string) => {
     setMobileOpen(false);
@@ -56,6 +69,7 @@ export function Navbar({ currentRoute, currentUser, onNavigate }: NavbarProps) {
                   handleGo(item.hash);
                 }}
                 data-active={active ? 'true' : 'false'}
+                aria-current={active ? 'page' : undefined}
                 className={`link-underline shrink-0 whitespace-nowrap text-sm font-medium transition-colors ${
                   active ? 'text-blue-700' : 'text-slate-600 hover:text-slate-900'
                 }`}
@@ -116,6 +130,7 @@ export function Navbar({ currentRoute, currentUser, onNavigate }: NavbarProps) {
                     e.preventDefault();
                     handleGo(item.hash);
                   }}
+                  aria-current={active ? 'page' : undefined}
                   className={`flex min-h-[44px] items-center rounded-lg px-3 text-sm font-medium transition-colors ${
                     active ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-50'
                   }`}

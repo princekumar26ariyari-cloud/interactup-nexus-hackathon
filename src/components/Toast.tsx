@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { CheckCircle2, Info, X } from 'lucide-react';
 
 export interface ToastMessage {
@@ -12,6 +13,17 @@ interface ToastProps {
 }
 
 export function Toast({ toast, onDismiss }: ToastProps) {
+  useEffect(() => {
+    if (!toast) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onDismiss();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [toast, onDismiss]);
+
   if (!toast) return null;
 
   return (

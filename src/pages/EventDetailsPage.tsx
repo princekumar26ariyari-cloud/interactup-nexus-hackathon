@@ -9,11 +9,12 @@ import {
   Users,
 } from 'lucide-react';
 import { Opportunity, Registration, StudentProfile } from '../types';
-import { daysUntil, formatDeadline } from '../lib/store';
+import { daysUntil, formatDeadline, getLiveSpotsFilled } from '../lib/store';
 import { MediaFrame } from '../components/MediaFrame';
 
 interface EventDetailsPageProps {
   opportunity: Opportunity;
+  spotsDelta?: number;
   currentUser: StudentProfile | null;
   isSaved: boolean;
   existingRegistration?: Registration;
@@ -34,6 +35,7 @@ interface EventDetailsPageProps {
 
 export function EventDetailsPage({
   opportunity,
+  spotsDelta = 0,
   currentUser,
   isSaved,
   existingRegistration,
@@ -52,9 +54,20 @@ export function EventDetailsPage({
   );
   const [motivation, setMotivation] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
 
   const remainingDays = daysUntil(opportunity.deadline);
-  const capacityPct = Math.min(100, Math.round((opportunity.spotsFilled / opportunity.spotsTotal) * 100));
+  const liveSpotsFilled = getLiveSpotsFilled(opportunity, spotsDelta);
+  const capacityPct = Math.min(100, Math.round((liveSpotsFilled / opportunity.spotsTotal) * 100));
+
+  const clearFieldError = (field: string) => {
+    setErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
 
   const validateAndSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -263,7 +276,7 @@ export function EventDetailsPage({
               <div className="flex items-center justify-between text-xs font-medium text-slate-500">
                 <span>Seat capacity</span>
                 <span className="font-mono tabular-nums">
-                  {opportunity.spotsFilled.toLocaleString('en-IN')} /{' '}
+                  {liveSpotsFilled.toLocaleString('en-IN')} /{' '}
                   {opportunity.spotsTotal.toLocaleString('en-IN')}
                 </span>
               </div>
@@ -293,13 +306,40 @@ export function EventDetailsPage({
                 >
                   Open Student Dashboard
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onWithdraw(existingRegistration.id)}
-                  className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-red-50 hover:border-red-200 hover:text-red-700"
-                >
-                  Withdraw Registration
-                </button>
+                {confirmWithdraw ? (
+                  <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-center">
+                    <p className="text-xs font-medium text-red-800">
+                      Remove your registration for this opportunity?
+                    </p>
+                    <div className="mt-2.5 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmWithdraw(false);
+                          onWithdraw(existingRegistration.id);
+                        }}
+                        className="inline-flex min-h-[36px] flex-1 items-center justify-center rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
+                      >
+                        Confirm Withdraw
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmWithdraw(false)}
+                        className="inline-flex min-h-[36px] flex-1 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        Keep Spot
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmWithdraw(true)}
+                    className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                  >
+                    Withdraw Registration
+                  </button>
+                )}
               </div>
             ) : (
               <form onSubmit={validateAndSubmit} noValidate className="space-y-4">
@@ -320,7 +360,10 @@ export function EventDetailsPage({
                     id="reg-name"
                     type="text"
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
+                    onChange={(e) => {
+                      setFullName(e.target.value);
+                      clearFieldError('fullName');
+                    }}
                     placeholder="e.g. Aarav Patel"
                     className="mt-1 min-h-[42px] w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-blue-600"
                   />
@@ -335,7 +378,10 @@ export function EventDetailsPage({
                     id="reg-email"
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      clearFieldError('email');
+                    }}
                     placeholder="you@college.edu"
                     className="mt-1 min-h-[42px] w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-blue-600"
                   />
@@ -350,7 +396,10 @@ export function EventDetailsPage({
                     id="reg-inst"
                     type="text"
                     value={institution}
-                    onChange={(e) => setInstitution(e.target.value)}
+                    onChange={(e) => {
+                      setInstitution(e.target.value);
+                      clearFieldError('institution');
+                    }}
                     placeholder="e.g. COEP Technological University"
                     className="mt-1 min-h-[42px] w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-blue-600"
                   />
@@ -399,7 +448,10 @@ export function EventDetailsPage({
                     id="reg-note"
                     rows={3}
                     value={motivation}
-                    onChange={(e) => setMotivation(e.target.value)}
+                    onChange={(e) => {
+                      setMotivation(e.target.value);
+                      clearFieldError('motivation');
+                    }}
                     placeholder="Share a quick summary of your interest, relevant link, or team goal."
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600"
                   />

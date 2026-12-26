@@ -151,3 +151,10 @@ export interface Testimonial {
 export interface AuthAccount extends StudentProfile {
   password: string;
 }
+
+export interface UserDataBucket {
+  savedOpportunityIds: string[];
+  registrations: Registration[];
+  notifications: NotificationItem[];
+  connectedMemberIds: string[];
+}

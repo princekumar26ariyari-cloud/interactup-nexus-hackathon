@@ -1,6 +1,6 @@
 import { ArrowRight, ArrowUpRight, Bookmark, Calendar, MapPin } from 'lucide-react';
 import { MEDIA, OPPORTUNITIES, PLATFORM_STATS, TESTIMONIALS } from '../data/seed';
-import { formatDeadline } from '../lib/store';
+import { formatDeadline, getLiveSpotsFilled } from '../lib/store';
 import { AnimatedCounter } from '../components/AnimatedCounter';
 import { MediaFrame } from '../components/MediaFrame';
 import { OpportunityCard } from '../components/OpportunityCard';
@@ -8,6 +8,7 @@ import { OpportunityCard } from '../components/OpportunityCard';
 interface HomePageProps {
   savedIds: string[];
   registeredIds: string[];
+  spotsDeltaByOpp?: Record<string, number>;
   onToggleSave: (id: string) => void;
   onOpenEvent: (slug: string) => void;
   onNavigate: (hash: string) => void;
@@ -17,6 +18,7 @@ interface HomePageProps {
 export function HomePage({
   savedIds,
   registeredIds,
+  spotsDeltaByOpp = {},
   onToggleSave,
   onOpenEvent,
   onNavigate,
@@ -32,8 +34,9 @@ export function HomePage({
     .sort((a, b) => a.deadline.localeCompare(b.deadline))
     .slice(0, 4);
 
-  const leadHackathon = featuredFlagships[0];
+  const leadHackathon = featuredFlagships[0] ?? OPPORTUNITIES[0];
   const secondaryComp = featuredFlagships.slice(1, 3);
+  const leadSpotsFilled = getLiveSpotsFilled(leadHackathon, spotsDeltaByOpp[leadHackathon.id] ?? 0);
 
   return (
     <div>
@@ -189,7 +192,11 @@ export function HomePage({
                   <button
                     type="button"
                     onClick={() => onToggleSave(leadHackathon.id)}
-                    aria-label={savedIds.includes(leadHackathon.id) ? 'Remove bookmark' : 'Bookmark event'}
+                    aria-label={
+                      savedIds.includes(leadHackathon.id)
+                        ? `Remove ${leadHackathon.title} from saved`
+                        : `Save ${leadHackathon.title}`
+                    }
                     aria-pressed={savedIds.includes(leadHackathon.id)}
                     className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors ${
                       savedIds.includes(leadHackathon.id)
@@ -222,7 +229,7 @@ export function HomePage({
                     <div>
                       <p className="text-base font-bold text-slate-900 tabular-nums">{leadHackathon.reward}</p>
                       <p className="mt-0.5 font-mono text-xs text-slate-500 tabular-nums">
-                        {leadHackathon.spotsFilled.toLocaleString('en-IN')} /{' '}
+                        {leadSpotsFilled.toLocaleString('en-IN')} /{' '}
                         {leadHackathon.spotsTotal.toLocaleString('en-IN')} seats · Closes{' '}
                         {formatDeadline(leadHackathon.deadline)}
                       </p>

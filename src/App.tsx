@@ -1,7 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_DEMO_USER, OPPORTUNITIES } from './data/seed';
-import { AppState, loadState, saveState } from './lib/store';
-import { DiscussionThread, StudentProfile } from './types';
+import {
+  AppState,
+  computeSpotsDeltaByOpportunity,
+  createDemoBucket,
+  createEmptyBucket,
+  formatCurrentMonthYear,
+  getActiveBucketKey,
+  getUserBucket,
+  GUEST_BUCKET_KEY,
+  loadState,
+  saveState,
+} from './lib/store';
+import { DiscussionThread, StudentProfile, UserDataBucket } from './types';
 import { Navbar, RoutePath } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { Toast, ToastMessage } from './components/Toast';
@@ -42,40 +53,107 @@ function parseHash(rawHash: string): ParsedRoute {
   return { route: 'home', query };
 }
 
+function updateUserBucket(
+  prev: AppState,
+  userId: string,
+  updater: (bucket: UserDataBucket) => UserDataBucket
+): AppState {
+  const current = prev.userData[userId] ?? createEmptyBucket();
+  return {
+    ...prev,
+    userData: {
+      ...prev.userData,
+      [userId]: updater(current),
+    },
+  };
+}
+
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadState());
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
   const [parsed, setParsed] = useState<ParsedRoute>(() => parseHash(window.location.hash));
+  const lastRouteRef = useRef<{ route: RoutePath; slug?: string }>({
+    route: parsed.route,
+    slug: parsed.slug,
+  });
+
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     saveState(state);
   }, [state]);
 
   useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     const onHashChange = () => {
-      setParsed(parseHash(window.location.hash));
-      window.scrollTo({ top: 0, behavior: 'auto' });
+      const next = parseHash(window.location.hash);
+      const routeChanged =
+        next.route !== lastRouteRef.current.route || next.slug !== lastRouteRef.current.slug;
+      lastRouteRef.current = { route: next.route, slug: next.slug };
+      setParsed(next);
+      if (routeChanged) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToast(null);
+  }, []);
+
   const showToast = useCallback((text: string, tone: 'success' | 'info' = 'success') => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
     const id = Date.now();
     setToast({ id, text, tone });
-    window.setTimeout(() => {
+    toastTimerRef.current = window.setTimeout(() => {
       setToast((curr) => (curr?.id === id ? null : curr));
+      toastTimerRef.current = null;
     }, 3600);
   }, []);
 
   const navigate = useCallback((hash: string) => {
     const target = hash.startsWith('#') ? hash : `#${hash}`;
     if (window.location.hash === target) {
-      setParsed(parseHash(target));
+      const next = parseHash(target);
+      lastRouteRef.current = { route: next.route, slug: next.slug };
+      setParsed(next);
       window.scrollTo({ top: 0, behavior: 'auto' });
       return;
     }
     window.location.hash = target;
+  }, []);
+
+  const replaceHashQuery = useCallback((path: string, params: Record<string, string>) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value) query.set(key, value);
+    }
+    const qs = query.toString();
+    const nextHash = `#${path}${qs ? `?${qs}` : ''}`;
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, '', nextHash);
+      const next = parseHash(nextHash);
+      lastRouteRef.current = { route: next.route, slug: next.slug };
+      setParsed(next);
+    }
   }, []);
 
   const handleOpenEvent = useCallback(
@@ -94,22 +172,33 @@ export default function App() {
 
   const handleToggleSave = useCallback(
     (id: string) => {
-      setState((prev) => {
-        const exists = prev.savedOpportunityIds.includes(id);
-        const opp = OPPORTUNITIES.find((o) => o.id === id);
-        showToast(
-          exists
-            ? `Removed "${opp?.title ?? 'opportunity'}" from saved list.`
-            : `Saved "${opp?.title ?? 'opportunity'}" to your dashboard.`,
-          exists ? 'info' : 'success'
-        );
-        return {
-          ...prev,
-          savedOpportunityIds: exists
-            ? prev.savedOpportunityIds.filter((item) => item !== id)
-            : [id, ...prev.savedOpportunityIds],
-        };
+      const prev = stateRef.current;
+      const bucketKey = getActiveBucketKey(prev.currentUser);
+      const bucket = getUserBucket(prev, bucketKey);
+      const exists = bucket.savedOpportunityIds.includes(id);
+      const opp = OPPORTUNITIES.find((o) => o.id === id);
+
+      setState((curr) => {
+        const key = getActiveBucketKey(curr.currentUser);
+        return updateUserBucket(curr, key, (b) => {
+          const has = b.savedOpportunityIds.includes(id);
+          return {
+            ...b,
+            savedOpportunityIds: has
+              ? b.savedOpportunityIds.filter((item) => item !== id)
+              : [id, ...b.savedOpportunityIds],
+          };
+        });
       });
+
+      showToast(
+        exists
+          ? `Removed "${opp?.title ?? 'opportunity'}" from saved list.`
+          : prev.currentUser
+            ? `Saved "${opp?.title ?? 'opportunity'}" to your dashboard.`
+            : `Saved "${opp?.title ?? 'opportunity'}" locally. Sign in to keep it in your dashboard.`,
+        exists ? 'info' : 'success'
+      );
     },
     [showToast]
   );
@@ -124,83 +213,131 @@ export default function App() {
       roleTrack: string;
       motivation: string;
     }) => {
+      const prev = stateRef.current;
       const opp = OPPORTUNITIES.find((o) => o.id === payload.opportunityId);
-      setState((prev) => {
-        const activeUser: StudentProfile = prev.currentUser || {
-          ...DEFAULT_DEMO_USER,
-          name: payload.fullName,
-          email: payload.email,
-          college: payload.institution,
-        };
-        const newReg = {
-          id: `reg-${Date.now()}`,
-          opportunityId: payload.opportunityId,
-          userId: activeUser.id,
-          teamName: payload.teamName,
-          institution: payload.institution,
-          roleTrack: payload.roleTrack,
-          motivation: payload.motivation,
-          status: 'Submitted' as const,
-          submittedAt: new Date().toLocaleDateString('en-IN', {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-          }),
-        };
-        const newNotif = {
-          id: `notif-${Date.now()}`,
-          title: `Registration confirmed: ${opp?.title ?? 'Event'}`,
-          message: `We logged your entry under ${payload.roleTrack}. Watch your dashboard for shortlist updates.`,
-          createdAt: 'Just now',
-          read: false,
-          link: opp ? `#/events/${opp.slug}` : '#/dashboard',
-        };
-        return {
-          ...prev,
-          currentUser: activeUser,
-          registrations: [newReg, ...prev.registrations],
-          notifications: [newNotif, ...prev.notifications],
-        };
+      const isSignedIn = Boolean(prev.currentUser);
+      const bucketKey = isSignedIn ? prev.currentUser!.id : GUEST_BUCKET_KEY;
+      const nowStamp = Date.now();
+
+      const newReg = {
+        id: `reg-${nowStamp}`,
+        opportunityId: payload.opportunityId,
+        userId: bucketKey,
+        teamName: payload.teamName,
+        institution: payload.institution,
+        roleTrack: payload.roleTrack,
+        motivation: payload.motivation,
+        status: 'Submitted' as const,
+        submittedAt: new Date().toLocaleDateString('en-IN', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          timeZone: 'Asia/Kolkata',
+        }),
+      };
+
+      const newNotif = {
+        id: `notif-${nowStamp}`,
+        title: `Registration confirmed: ${opp?.title ?? 'Event'}`,
+        message: `We logged your entry under ${payload.roleTrack}. Watch your dashboard for shortlist updates.`,
+        createdAt: 'Just now',
+        read: false,
+        link: opp ? `#/events/${opp.slug}` : '#/dashboard',
+      };
+
+      setState((curr) => {
+        const key = curr.currentUser?.id ?? GUEST_BUCKET_KEY;
+        return updateUserBucket(curr, key, (b) => {
+          if (b.registrations.some((r) => r.opportunityId === payload.opportunityId)) {
+            return b;
+          }
+          return {
+            ...b,
+            registrations: [newReg, ...b.registrations],
+            notifications: [newNotif, ...b.notifications],
+          };
+        });
       });
-      showToast(`Registered for ${opp?.title ?? 'the event'}. View status in your dashboard.`);
+
+      showToast(
+        isSignedIn
+          ? `Registered for ${opp?.title ?? 'the event'}. View status in your dashboard.`
+          : `Registered as guest for ${opp?.title ?? 'the event'}. Sign in or create an account to manage it in your dashboard.`
+      );
     },
     [showToast]
   );
 
   const handleWithdraw = useCallback(
     (regId: string) => {
-      setState((prev) => ({
-        ...prev,
-        registrations: prev.registrations.filter((r) => r.id !== regId),
-      }));
+      setState((curr) => {
+        const key = getActiveBucketKey(curr.currentUser);
+        return updateUserBucket(curr, key, (b) => ({
+          ...b,
+          registrations: b.registrations.filter((r) => r.id !== regId),
+        }));
+      });
       showToast('Registration withdrawn.', 'info');
     },
     [showToast]
   );
 
   const handleDemoLogin = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      currentUser: prev.currentUser || DEFAULT_DEMO_USER,
-    }));
+    setState((curr) => {
+      const demoAccount = curr.accounts.find((a) => a.id === DEFAULT_DEMO_USER.id);
+      const demoProfile: StudentProfile = demoAccount
+        ? {
+            id: demoAccount.id,
+            name: demoAccount.name,
+            email: demoAccount.email,
+            college: demoAccount.college,
+            degree: demoAccount.degree,
+            city: demoAccount.city,
+            graduationYear: demoAccount.graduationYear,
+            bio: demoAccount.bio,
+            skills: demoAccount.skills,
+            github: demoAccount.github,
+            linkedin: demoAccount.linkedin,
+            role: demoAccount.role,
+            joinedAt: demoAccount.joinedAt,
+          }
+        : DEFAULT_DEMO_USER;
+      return {
+        ...curr,
+        currentUser: demoProfile,
+        userData: curr.userData[demoProfile.id]
+          ? curr.userData
+          : { ...curr.userData, [demoProfile.id]: createDemoBucket() },
+      };
+    });
     showToast('Signed in to demo student workspace (Priya Sharma).');
     navigate('#/dashboard');
   }, [navigate, showToast]);
 
   const handleLogin = useCallback(
     (email: string, password: string): string | null => {
-      const account = state.accounts.find((a) => a.email.toLowerCase() === email.toLowerCase());
+      const account = stateRef.current.accounts.find((a) => a.email.toLowerCase() === email.toLowerCase());
       if (!account || account.password !== password) {
         return 'Incorrect email or password. Try the demo account or create a new profile.';
       }
       const { password: _ignored, ...profile } = account;
       void _ignored;
-      setState((prev) => ({ ...prev, currentUser: profile }));
+      setState((curr) => ({
+        ...curr,
+        currentUser: profile,
+        userData: curr.userData[profile.id]
+          ? curr.userData
+          : {
+              ...curr.userData,
+              [profile.id]:
+                profile.id === DEFAULT_DEMO_USER.id ? createDemoBucket() : createEmptyBucket(),
+            },
+      }));
       showToast(`Welcome back, ${profile.name.split(' ')[0]}!`);
       navigate('#/dashboard');
       return null;
     },
-    [navigate, showToast, state.accounts]
+    [navigate, showToast]
   );
 
   const handleSignup = useCallback(
@@ -211,12 +348,15 @@ export default function App() {
       college: string;
       degree: string;
     }): string | null => {
-      const exists = state.accounts.some((a) => a.email.toLowerCase() === payload.email.toLowerCase());
+      const exists = stateRef.current.accounts.some(
+        (a) => a.email.toLowerCase() === payload.email.toLowerCase()
+      );
       if (exists) {
         return 'An account with this email already exists. Switch to Log In instead.';
       }
+      const nowStamp = Date.now();
       const newProfile: StudentProfile = {
-        id: `usr-${Date.now()}`,
+        id: `usr-${nowStamp}`,
         name: payload.name,
         email: payload.email,
         college: payload.college,
@@ -226,46 +366,51 @@ export default function App() {
         bio: 'New InteractUp student builder ready to collaborate on hackathons and internships.',
         skills: ['Teamwork', 'Communication'],
         role: 'Student Builder',
-        joinedAt: 'December 2026',
+        joinedAt: formatCurrentMonthYear(),
       };
-      setState((prev) => ({
-        ...prev,
+      setState((curr) => ({
+        ...curr,
         currentUser: newProfile,
-        accounts: [...prev.accounts, { ...newProfile, password: payload.password }],
-        notifications: [
-          {
-            id: `notif-welcome-${Date.now()}`,
-            title: 'Welcome to InteractUp Nexus',
-            message: 'Explore open challenges or join a student team in the Community hub.',
-            createdAt: 'Just now',
-            read: false,
-            link: '#/community',
+        accounts: [...curr.accounts, { ...newProfile, password: payload.password }],
+        userData: {
+          ...curr.userData,
+          [newProfile.id]: {
+            ...createEmptyBucket(),
+            notifications: [
+              {
+                id: `notif-welcome-${nowStamp}`,
+                title: 'Welcome to InteractUp Nexus',
+                message: 'Explore open challenges or join a student team in the Community hub.',
+                createdAt: 'Just now',
+                read: false,
+                link: '#/community',
+              },
+            ],
           },
-          ...prev.notifications,
-        ],
+        },
       }));
       showToast(`Account created! Welcome to InteractUp, ${payload.name.split(' ')[0]}.`);
       navigate('#/dashboard');
       return null;
     },
-    [navigate, showToast, state.accounts]
+    [navigate, showToast]
   );
 
   const handleSignOut = useCallback(() => {
-    setState((prev) => ({ ...prev, currentUser: null }));
+    setState((curr) => ({ ...curr, currentUser: null }));
     showToast('Signed out cleanly.', 'info');
     navigate('#/');
   }, [navigate, showToast]);
 
   const handleUpdateProfile = useCallback(
     (patch: Partial<StudentProfile>) => {
-      setState((prev) => {
-        if (!prev.currentUser) return prev;
-        const updated = { ...prev.currentUser, ...patch };
+      setState((curr) => {
+        if (!curr.currentUser) return curr;
+        const updated = { ...curr.currentUser, ...patch };
         return {
-          ...prev,
+          ...curr,
           currentUser: updated,
-          accounts: prev.accounts.map((a) => (a.id === updated.id ? { ...a, ...patch } : a)),
+          accounts: curr.accounts.map((a) => (a.id === updated.id ? { ...a, ...patch } : a)),
         };
       });
       showToast('Profile settings saved.');
@@ -275,16 +420,28 @@ export default function App() {
 
   const handleToggleConnect = useCallback(
     (memberId: string) => {
-      setState((prev) => {
-        const connected = prev.connectedMemberIds.includes(memberId);
-        showToast(connected ? 'Connection removed.' : 'Connected! You can now collaborate on teams.', 'info');
-        return {
-          ...prev,
-          connectedMemberIds: connected
-            ? prev.connectedMemberIds.filter((id) => id !== memberId)
-            : [...prev.connectedMemberIds, memberId],
-        };
+      const prev = stateRef.current;
+      const bucketKey = getActiveBucketKey(prev.currentUser);
+      const bucket = getUserBucket(prev, bucketKey);
+      const connected = bucket.connectedMemberIds.includes(memberId);
+
+      setState((curr) => {
+        const key = getActiveBucketKey(curr.currentUser);
+        return updateUserBucket(curr, key, (b) => {
+          const isConnected = b.connectedMemberIds.includes(memberId);
+          return {
+            ...b,
+            connectedMemberIds: isConnected
+              ? b.connectedMemberIds.filter((id) => id !== memberId)
+              : [...b.connectedMemberIds, memberId],
+          };
+        });
       });
+
+      showToast(
+        connected ? 'Connection removed.' : 'Connected! You can now collaborate on teams.',
+        connected ? 'info' : 'success'
+      );
     },
     [showToast]
   );
@@ -298,10 +455,11 @@ export default function App() {
       maxMembers: number;
     }) => {
       const opp = OPPORTUNITIES.find((o) => o.id === payload.eventId) || OPPORTUNITIES[0];
-      const creatorName = state.currentUser?.name || DEFAULT_DEMO_USER.name;
-      const creatorCollege = state.currentUser?.college || DEFAULT_DEMO_USER.college;
-      setState((prev) => ({
-        ...prev,
+      const creatorName = stateRef.current.currentUser?.name || 'Guest Student';
+      const creatorCollege = stateRef.current.currentUser?.college || 'InteractUp Guest';
+
+      setState((curr) => ({
+        ...curr,
         teams: [
           {
             id: `team-${Date.now()}`,
@@ -317,44 +475,54 @@ export default function App() {
             members: [creatorName],
             createdAt: 'Just now',
           },
-          ...prev.teams,
+          ...curr.teams,
         ],
       }));
       showToast(`Team "${payload.name}" published.`);
     },
-    [showToast, state.currentUser]
+    [showToast]
   );
 
   const handleToggleJoinTeam = useCallback(
     (teamId: string) => {
-      const memberName = state.currentUser?.name || DEFAULT_DEMO_USER.name;
-      setState((prev) => {
-        const team = prev.teams.find((t) => t.id === teamId);
-        if (!team) return prev;
-        const alreadyIn = team.members.includes(memberName);
-        showToast(
-          alreadyIn ? `Left team "${team.name}".` : `Joined "${team.name}"!`,
-          alreadyIn ? 'info' : 'success'
-        );
-        return {
-          ...prev,
-          teams: prev.teams.map((t) => {
-            if (t.id !== teamId) return t;
-            const nextMembers = alreadyIn
-              ? t.members.filter((m) => m !== memberName)
-              : [...t.members, memberName];
-            return { ...t, members: nextMembers, currentMembers: nextMembers.length };
-          }),
-        };
-      });
+      const prev = stateRef.current;
+      const memberName = prev.currentUser?.name || 'Guest Student';
+      const team = prev.teams.find((t) => t.id === teamId);
+      if (!team) return;
+
+      const alreadyIn = team.members.includes(memberName);
+      if (!alreadyIn && team.members.length >= team.maxMembers) {
+        showToast(`"${team.name}" is already full.`, 'info');
+        return;
+      }
+
+      setState((curr) => ({
+        ...curr,
+        teams: curr.teams.map((t) => {
+          if (t.id !== teamId) return t;
+          const isMember = t.members.includes(memberName);
+          if (!isMember && t.members.length >= t.maxMembers) {
+            return t;
+          }
+          const nextMembers = isMember
+            ? t.members.filter((m) => m !== memberName)
+            : [...t.members, memberName];
+          return { ...t, members: nextMembers, currentMembers: nextMembers.length };
+        }),
+      }));
+
+      showToast(
+        alreadyIn ? `Left team "${team.name}".` : `Joined "${team.name}"!`,
+        alreadyIn ? 'info' : 'success'
+      );
     },
-    [showToast, state.currentUser]
+    [showToast]
   );
 
   const handleUpvoteProject = useCallback((projectId: string) => {
-    setState((prev) => ({
-      ...prev,
-      projects: prev.projects.map((p) => {
+    setState((curr) => ({
+      ...curr,
+      projects: curr.projects.map((p) => {
         if (p.id !== projectId) return p;
         const upvoted = !p.upvotedByMe;
         return {
@@ -377,9 +545,9 @@ export default function App() {
       demoUrl: string;
       repoUrl: string;
     }) => {
-      const author = state.currentUser?.name || DEFAULT_DEMO_USER.name;
-      setState((prev) => ({
-        ...prev,
+      const author = stateRef.current.currentUser?.name || 'Guest Student';
+      setState((curr) => ({
+        ...curr,
         projects: [
           {
             id: `proj-${Date.now()}`,
@@ -396,20 +564,20 @@ export default function App() {
             upvotes: 1,
             upvotedByMe: true,
           },
-          ...prev.projects,
+          ...curr.projects,
         ],
       }));
       showToast(`Published "${payload.title}" to the showcase.`);
     },
-    [showToast, state.currentUser]
+    [showToast]
   );
 
   const handleAddDiscussion = useCallback(
     (payload: { title: string; topic: DiscussionThread['topic']; body: string }) => {
-      const authorName = state.currentUser?.name || DEFAULT_DEMO_USER.name;
-      const authorCollege = state.currentUser?.college || DEFAULT_DEMO_USER.college;
-      setState((prev) => ({
-        ...prev,
+      const authorName = stateRef.current.currentUser?.name || 'Guest Student';
+      const authorCollege = stateRef.current.currentUser?.college || 'InteractUp Guest';
+      setState((curr) => ({
+        ...curr,
         discussions: [
           {
             id: `disc-${Date.now()}`,
@@ -421,21 +589,21 @@ export default function App() {
             createdAt: 'Just now',
             replies: [],
           },
-          ...prev.discussions,
+          ...curr.discussions,
         ],
       }));
       showToast('Discussion posted to the community.');
     },
-    [showToast, state.currentUser]
+    [showToast]
   );
 
   const handleAddReply = useCallback(
     (threadId: string, body: string) => {
-      const authorName = state.currentUser?.name || DEFAULT_DEMO_USER.name;
-      const authorCollege = state.currentUser?.college || DEFAULT_DEMO_USER.college;
-      setState((prev) => ({
-        ...prev,
-        discussions: prev.discussions.map((d) =>
+      const authorName = stateRef.current.currentUser?.name || 'Guest Student';
+      const authorCollege = stateRef.current.currentUser?.college || 'InteractUp Guest';
+      setState((curr) => ({
+        ...curr,
+        discussions: curr.discussions.map((d) =>
           d.id !== threadId
             ? d
             : {
@@ -455,27 +623,50 @@ export default function App() {
       }));
       showToast('Reply posted.');
     },
-    [showToast, state.currentUser]
+    [showToast]
   );
 
   const handleMarkRead = useCallback((notifId: string) => {
-    setState((prev) => ({
-      ...prev,
-      notifications: prev.notifications.map((n) => (n.id === notifId ? { ...n, read: true } : n)),
-    }));
+    setState((curr) => {
+      const key = getActiveBucketKey(curr.currentUser);
+      return updateUserBucket(curr, key, (b) => ({
+        ...b,
+        notifications: b.notifications.map((n) => (n.id === notifId ? { ...n, read: true } : n)),
+      }));
+    });
   }, []);
 
   const handleMarkAllRead = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      notifications: prev.notifications.map((n) => ({ ...n, read: true })),
-    }));
+    setState((curr) => {
+      const key = getActiveBucketKey(curr.currentUser);
+      return updateUserBucket(curr, key, (b) => ({
+        ...b,
+        notifications: b.notifications.map((n) => ({ ...n, read: true })),
+      }));
+    });
     showToast('All notifications marked read.', 'info');
   }, [showToast]);
 
-  const registeredIds = state.registrations.map((r) => r.opportunityId);
-  const currentEvent =
-    parsed.route === 'event' ? OPPORTUNITIES.find((o) => o.slug === parsed.slug) : undefined;
+  const activeBucketKey = getActiveBucketKey(state.currentUser);
+  const activeBucket = useMemo(
+    () => state.userData[activeBucketKey] ?? createEmptyBucket(),
+    [state.userData, activeBucketKey]
+  );
+
+  const registeredIds = useMemo(
+    () => activeBucket.registrations.map((r) => r.opportunityId),
+    [activeBucket.registrations]
+  );
+
+  const spotsDeltaByOpp = useMemo(
+    () => computeSpotsDeltaByOpportunity(state.userData),
+    [state.userData]
+  );
+
+  const currentEvent = useMemo(
+    () => (parsed.route === 'event' ? OPPORTUNITIES.find((o) => o.slug === parsed.slug) : undefined),
+    [parsed.route, parsed.slug]
+  );
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-slate-900">
@@ -484,8 +675,9 @@ export default function App() {
       <main className="flex-1">
         {parsed.route === 'home' && (
           <HomePage
-            savedIds={state.savedOpportunityIds}
+            savedIds={activeBucket.savedOpportunityIds}
             registeredIds={registeredIds}
+            spotsDeltaByOpp={spotsDeltaByOpp}
             onToggleSave={handleToggleSave}
             onOpenEvent={handleOpenEvent}
             onNavigate={navigate}
@@ -496,10 +688,14 @@ export default function App() {
         {parsed.route === 'opportunities' && (
           <ExplorePage
             initialCategory={parsed.query.get('category') || 'All'}
-            savedIds={state.savedOpportunityIds}
+            initialQuery={parsed.query.get('q') || ''}
+            initialMode={parsed.query.get('mode') || 'All Modes'}
+            initialSort={parsed.query.get('sort') || 'deadline'}
+            savedIds={activeBucket.savedOpportunityIds}
             registeredIds={registeredIds}
             onToggleSave={handleToggleSave}
             onOpenEvent={handleOpenEvent}
+            onSyncQuery={(params) => replaceHashQuery('/opportunities', params)}
           />
         )}
 
@@ -507,10 +703,15 @@ export default function App() {
           <EventDetailsPage
             key={currentEvent.id}
             opportunity={currentEvent}
+            spotsDelta={spotsDeltaByOpp[currentEvent.id] ?? 0}
             currentUser={state.currentUser}
-            isSaved={state.savedOpportunityIds.includes(currentEvent.id)}
-            existingRegistration={state.registrations.find((r) => r.opportunityId === currentEvent.id)}
-            onBack={() => navigate('#/opportunities')}
+            isSaved={activeBucket.savedOpportunityIds.includes(currentEvent.id)}
+            existingRegistration={activeBucket.registrations.find(
+              (r) => r.opportunityId === currentEvent.id
+            )}
+            onBack={() =>
+              window.history.length > 1 ? window.history.back() : navigate('#/opportunities')
+            }
             onToggleSave={handleToggleSave}
             onRegister={handleRegister}
             onWithdraw={handleWithdraw}
@@ -538,7 +739,7 @@ export default function App() {
           <CommunityPage
             initialTab={parsed.query.get('tab') || undefined}
             currentUser={state.currentUser}
-            connectedMemberIds={state.connectedMemberIds}
+            connectedMemberIds={activeBucket.connectedMemberIds}
             teams={state.teams}
             projects={state.projects}
             discussions={state.discussions}
@@ -550,6 +751,9 @@ export default function App() {
             onAddDiscussion={handleAddDiscussion}
             onAddReply={handleAddReply}
             onNavigate={navigate}
+            onTabChange={(nextTab) =>
+              replaceHashQuery('/community', nextTab === 'networking' ? {} : { tab: nextTab })
+            }
           />
         )}
 
@@ -557,10 +761,10 @@ export default function App() {
           <DashboardPage
             key={state.currentUser?.id ?? 'guest'}
             currentUser={state.currentUser}
-            registrations={state.registrations}
-            savedIds={state.savedOpportunityIds}
-            notifications={state.notifications}
-            connectedCount={state.connectedMemberIds.length}
+            registrations={activeBucket.registrations}
+            savedIds={activeBucket.savedOpportunityIds}
+            notifications={activeBucket.notifications}
+            connectedCount={activeBucket.connectedMemberIds.length}
             onDemoLogin={handleDemoLogin}
             onSignOut={handleSignOut}
             onUpdateProfile={handleUpdateProfile}
@@ -579,7 +783,7 @@ export default function App() {
       </main>
 
       <Footer onNavigate={navigate} onFilterCategory={handleFilterCategory} />
-      <Toast toast={toast} onDismiss={() => setToast(null)} />
+      <Toast toast={toast} onDismiss={dismissToast} />
     </div>
   );
 }
