@@ -188,6 +188,48 @@ export function daysUntil(isoDate: string): number {
   return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
 }
 
+export interface DeadlineInfo {
+  label: string;
+  tone: 'closed' | 'critical' | 'soon' | 'normal';
+  daysLeft: number;
+}
+
+export function getDeadlineInfo(isoDate: string): DeadlineInfo {
+  const target = new Date(isoDate + 'T23:59:59+05:30').getTime();
+  if (Number.isNaN(target)) {
+    return { label: isoDate, tone: 'normal', daysLeft: 0 };
+  }
+  const diffMs = target - Date.now();
+  if (diffMs < 0) {
+    return { label: 'Closed', tone: 'closed', daysLeft: 0 };
+  }
+  const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  if (daysLeft <= 1) {
+    return { label: daysLeft === 0 ? 'Closes today' : '1 day left', tone: 'critical', daysLeft };
+  }
+  if (daysLeft <= 7) {
+    return { label: `${daysLeft} days left`, tone: 'critical', daysLeft };
+  }
+  if (daysLeft <= 14) {
+    return { label: `Closing soon · ${daysLeft}d`, tone: 'soon', daysLeft };
+  }
+  return { label: `${daysLeft} days left`, tone: 'normal', daysLeft };
+}
+
+export function isPlaceholderRootUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    const cleanPath = u.pathname.replace(/\/+$/, '');
+    return (
+      (u.hostname === 'interactup.in' || u.hostname === 'github.com') &&
+      cleanPath === '' &&
+      !u.search
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function formatCurrentMonthYear(): string {
   return new Date().toLocaleDateString('en-IN', {
     month: 'long',

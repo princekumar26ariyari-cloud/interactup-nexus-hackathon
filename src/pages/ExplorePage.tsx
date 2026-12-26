@@ -240,9 +240,20 @@ export function ExplorePage({
             })}
           </div>
 
-          <p className="text-xs font-medium text-slate-500 tabular-nums">
-            Showing {filtered.length} of {OPPORTUNITIES.length} opportunities
-          </p>
+          <div className="flex items-center justify-between gap-3 sm:justify-end">
+            {(query.trim() !== '' || category !== 'All' || mode !== 'All Modes' || sortBy !== 'deadline') && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="text-xs font-semibold text-blue-700 hover:underline"
+              >
+                Clear filters
+              </button>
+            )}
+            <p className="text-xs font-medium text-slate-500 tabular-nums">
+              Showing {filtered.length} of {OPPORTUNITIES.length} opportunities
+            </p>
+          </div>
         </div>
       </div>
 

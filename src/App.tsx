@@ -801,6 +801,7 @@ export default function App() {
             onRegister={handleRegister}
             onWithdraw={handleWithdraw}
             onNavigate={navigate}
+            onNotify={showToast}
           />
         )}
 

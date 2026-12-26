@@ -1,15 +1,17 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
   Calendar,
+  Check,
   CheckCircle2,
   Clock,
   MapPin,
+  Share2,
   Users,
 } from 'lucide-react';
 import { Opportunity, Registration, StudentProfile } from '../types';
-import { daysUntil, formatDeadline, getLiveSpotsFilled } from '../lib/store';
+import { formatDeadline, getDeadlineInfo, getLiveSpotsFilled } from '../lib/store';
 import { MediaFrame } from '../components/MediaFrame';
 
 interface EventDetailsPageProps {
@@ -31,6 +33,7 @@ interface EventDetailsPageProps {
   }) => void;
   onWithdraw: (registrationId: string) => void;
   onNavigate: (hash: string) => void;
+  onNotify?: (text: string, tone?: 'success' | 'info') => void;
 }
 
 export function EventDetailsPage({
@@ -44,6 +47,7 @@ export function EventDetailsPage({
   onRegister,
   onWithdraw,
   onNavigate,
+  onNotify,
 }: EventDetailsPageProps) {
   const [fullName, setFullName] = useState(currentUser?.name || '');
   const [email, setEmail] = useState(currentUser?.email || '');
@@ -55,10 +59,50 @@ export function EventDetailsPage({
   const [motivation, setMotivation] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
 
-  const remainingDays = daysUntil(opportunity.deadline);
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const deadlineInfo = getDeadlineInfo(opportunity.deadline);
+  const urgencyClass =
+    deadlineInfo.tone === 'closed'
+      ? 'text-slate-400'
+      : deadlineInfo.tone === 'critical'
+        ? 'text-amber-700 font-semibold'
+        : deadlineInfo.tone === 'soon'
+          ? 'text-blue-700 font-medium'
+          : 'text-slate-500';
   const liveSpotsFilled = getLiveSpotsFilled(opportunity, spotsDelta);
   const capacityPct = Math.min(100, Math.round((liveSpotsFilled / opportunity.spotsTotal) * 100));
+
+  const handleShareLink = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(url);
+        setCopiedLink(true);
+        onNotify?.('Event link copied to clipboard.', 'success');
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          setCopiedLink(false);
+          copyTimerRef.current = null;
+        }, 2000);
+        return;
+      }
+    } catch {
+      // Fallback below
+    }
+    onNotify?.('Copy the URL from your browser address bar to share this opportunity.', 'info');
+  };
 
   const clearFieldError = (field: string) => {
     setErrors((prev) => {
@@ -113,19 +157,34 @@ export function EventDetailsPage({
           Back to Opportunities
         </button>
 
-        <button
-          type="button"
-          onClick={() => onToggleSave(opportunity.id)}
-          aria-pressed={isSaved}
-          className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg border px-4 py-2 text-xs font-semibold transition-colors ${
-            isSaved
-              ? 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
-              : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-          }`}
-        >
-          <Bookmark className="h-4 w-4" fill={isSaved ? 'currentColor' : 'none'} />
-          {isSaved ? 'Saved' : 'Save Opportunity'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleShareLink}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+          >
+            {copiedLink ? (
+              <Check className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+            ) : (
+              <Share2 className="h-4 w-4" aria-hidden="true" />
+            )}
+            {copiedLink ? 'Link Copied' : 'Share'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onToggleSave(opportunity.id)}
+            aria-pressed={isSaved}
+            className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg border px-4 py-2 text-xs font-semibold transition-colors ${
+              isSaved
+                ? 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            <Bookmark className="h-4 w-4" fill={isSaved ? 'currentColor' : 'none'} />
+            {isSaved ? 'Saved' : 'Save Opportunity'}
+          </button>
+        </div>
       </div>
 
       {/* Header */}
@@ -161,9 +220,7 @@ export function EventDetailsPage({
             <dd className="mt-1 font-mono text-sm font-semibold text-slate-900 tabular-nums">
               {formatDeadline(opportunity.deadline)}
             </dd>
-            <p className="text-xs text-slate-500 tabular-nums">
-              {remainingDays > 0 ? `${remainingDays} days left` : 'Closing today'}
-            </p>
+            <p className={`text-xs tabular-nums ${urgencyClass}`}>{deadlineInfo.label}</p>
           </div>
           <div>
             <dt className="flex items-center gap-1.5 text-xs font-medium text-slate-500">

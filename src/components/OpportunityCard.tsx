@@ -1,6 +1,6 @@
 import { ArrowUpRight, Bookmark } from 'lucide-react';
 import { Opportunity } from '../types';
-import { formatDeadline } from '../lib/store';
+import { formatDeadline, getDeadlineInfo } from '../lib/store';
 import { MediaFrame } from './MediaFrame';
 
 interface OpportunityCardProps {
@@ -20,6 +20,16 @@ export function OpportunityCard({
   onToggleSave,
   onOpen,
 }: OpportunityCardProps) {
+  const deadlineInfo = getDeadlineInfo(opportunity.deadline);
+  const urgencyClass =
+    deadlineInfo.tone === 'closed'
+      ? 'text-slate-400'
+      : deadlineInfo.tone === 'critical'
+        ? 'text-amber-700 font-semibold'
+        : deadlineInfo.tone === 'soon'
+          ? 'text-blue-700 font-medium'
+          : 'text-slate-500';
+
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
       {showMedia && (
@@ -89,6 +99,8 @@ export function OpportunityCard({
               <p className="truncate text-sm font-semibold text-slate-900 tabular-nums">{opportunity.reward}</p>
               <p className="mt-0.5 font-mono text-xs text-slate-500 tabular-nums">
                 Due {formatDeadline(opportunity.deadline)}
+                <span aria-hidden="true"> · </span>
+                <span className={urgencyClass}>{deadlineInfo.label}</span>
                 {isRegistered ? ' · Registered' : ''}
               </p>
             </div>

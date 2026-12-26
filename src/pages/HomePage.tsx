@@ -1,6 +1,6 @@
 import { ArrowRight, ArrowUpRight, Bookmark, Calendar, MapPin } from 'lucide-react';
 import { MEDIA, OPPORTUNITIES, PLATFORM_STATS, TESTIMONIALS } from '../data/seed';
-import { formatDeadline, getLiveSpotsFilled } from '../lib/store';
+import { formatDeadline, getDeadlineInfo, getLiveSpotsFilled } from '../lib/store';
 import { AnimatedCounter } from '../components/AnimatedCounter';
 import { MediaFrame } from '../components/MediaFrame';
 import { OpportunityCard } from '../components/OpportunityCard';
@@ -289,6 +289,15 @@ export function HomePage({
             {upcomingEvents.map((event) => {
               const saved = savedIds.includes(event.id);
               const registered = registeredIds.includes(event.id);
+              const urgency = getDeadlineInfo(event.deadline);
+              const urgencyClass =
+                urgency.tone === 'closed'
+                  ? 'text-slate-400'
+                  : urgency.tone === 'critical'
+                    ? 'text-amber-700 font-semibold'
+                    : urgency.tone === 'soon'
+                      ? 'text-blue-700 font-semibold'
+                      : 'text-slate-500';
               return (
                 <div
                   key={event.id}
@@ -304,6 +313,10 @@ export function HomePage({
                         <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                         <span className="font-mono tabular-nums">{formatDeadline(event.deadline)}</span>
                       </span>
+                      <span aria-hidden="true" className="text-slate-300">
+                        ·
+                      </span>
+                      <span className={`font-mono tabular-nums ${urgencyClass}`}>{urgency.label}</span>
                       <span aria-hidden="true" className="text-slate-300">
                         ·
                       </span>

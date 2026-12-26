@@ -20,6 +20,7 @@ import {
 import { COMMUNITY_MEMBERS, OPPORTUNITIES } from '../data/seed';
 import { isValidHttpUrl } from '../lib/store';
 import { MediaFrame } from '../components/MediaFrame';
+import { ProjectPreviewModal } from '../components/ProjectPreviewModal';
 
 export type CommunityTab = 'networking' | 'teams' | 'showcase' | 'discussions';
 
@@ -134,6 +135,12 @@ export function CommunityPage({
   const [openThreadId, setOpenThreadId] = useState<string | null>(discussions[0]?.id ?? null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [replyErrors, setReplyErrors] = useState<Record<string, string>>({});
+  const [previewProjectId, setPreviewProjectId] = useState<string | null>(null);
+
+  const previewProject = useMemo(
+    () => (previewProjectId ? projects.find((p) => p.id === previewProjectId) ?? null : null),
+    [previewProjectId, projects]
+  );
 
   useEffect(() => {
     setTab(resolveTab(initialTab));
@@ -141,7 +148,7 @@ export function CommunityPage({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !previewProjectId) {
         setShowTeamForm(false);
         setShowProjectForm(false);
         setShowThreadForm(false);
@@ -149,7 +156,7 @@ export function CommunityPage({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [previewProjectId]);
 
   const handleTabSelect = (next: CommunityTab) => {
     setTab(next);
@@ -740,20 +747,36 @@ export function CommunityPage({
             {projects.map((proj) => (
               <article
                 key={proj.id}
-                className="flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white"
+                className="group flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition-[border-color,box-shadow] hover:border-slate-300 hover:shadow-md"
               >
-                <MediaFrame
-                  src={proj.image}
-                  alt={proj.imageAlt || proj.title}
-                  category={proj.category}
-                  title={proj.title}
-                  className="aspect-[16/10] w-full"
-                />
+                <button
+                  type="button"
+                  onClick={() => setPreviewProjectId(proj.id)}
+                  className="block w-full text-left focus-visible:outline-offset-[-2px]"
+                  aria-label={`Preview ${proj.title}`}
+                >
+                  <MediaFrame
+                    src={proj.image}
+                    alt={proj.imageAlt || proj.title}
+                    category={proj.category}
+                    title={proj.title}
+                    className="aspect-[16/10] w-full"
+                    imgClassName="group-hover:scale-[1.03]"
+                  />
+                </button>
                 <div className="flex flex-1 flex-col p-6">
                   <p className="text-xs font-medium text-slate-500">
                     <span className="font-semibold text-blue-700">{proj.category}</span> · {proj.eventOrigin}
                   </p>
-                  <h3 className="mt-2 text-lg font-bold leading-snug text-slate-900">{proj.title}</h3>
+                  <h3 className="mt-2 text-lg font-bold leading-snug text-slate-900">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewProjectId(proj.id)}
+                      className="text-left transition-colors hover:text-blue-700"
+                    >
+                      {proj.title}
+                    </button>
+                  </h3>
                   <p className="mt-1 text-xs font-medium text-slate-500">
                     {proj.teamName} · {proj.builders.join(', ')}
                   </p>
@@ -781,6 +804,13 @@ export function CommunityPage({
                       </button>
 
                       <div className="flex items-center gap-3 text-xs font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewProjectId(proj.id)}
+                          className="text-slate-700 transition-colors hover:text-blue-700 hover:underline"
+                        >
+                          Preview
+                        </button>
                         {proj.repoUrl && (
                           <a
                             href={proj.repoUrl}
@@ -799,7 +829,7 @@ export function CommunityPage({
                             rel="noreferrer"
                             className="inline-flex items-center gap-1 text-blue-700 hover:underline"
                           >
-                            Live Demo
+                            Demo
                             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                           </a>
                         )}
@@ -1006,6 +1036,12 @@ export function CommunityPage({
           </div>
         </section>
       )}
+
+      <ProjectPreviewModal
+        project={previewProject}
+        onClose={() => setPreviewProjectId(null)}
+        onUpvote={onUpvoteProject}
+      />
     </div>
   );
 }
